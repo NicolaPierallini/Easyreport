@@ -15,7 +15,8 @@ const mainNav = [
     name: "Dati Finanziari",
     href: "/easyreport/dati-finanziari",
   },
-  { name: "Reportistica", href: "/easyreport/reporting" },
+  { name: "Schemi di Reporting", href: "/easyreport/settings/report-layouts" },
+  { name: "Analisi dai", href: "/easyreport/analysis/pnl" },
 ];
 
 const secondaryNav = [
