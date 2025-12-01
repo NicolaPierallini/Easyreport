@@ -1,0 +1,17 @@
+Account,Scenario,Year,Month,Value
+Ricavi,Actual,2024,01,120000
+Ricavi,Budget,2024,01,110000
+Ricavi,Actual,2024,02,130000
+Ricavi,Budget,2024,02,125000
+Costo del venduto,Actual,2024,01,-60000
+Costo del venduto,Budget,2024,01,-58000
+Costo del venduto,Actual,2024,02,-65000
+Costo del venduto,Budget,2024,02,-64000
+Costi operativi,Actual,2024,01,-30000
+Costi operativi,Budget,2024,01,-28000
+Costi operativi,Actual,2024,02,-31000
+Costi operativi,Budget,2024,02,-29500
+Altri ricavi,Actual,2024,01,5000
+Altri ricavi,Budget,2024,01,4500
+Ricavi,Actual,2025,01,140000
+Ricavi,Budget,2025,01,135000
