@@ -1,4 +1,5 @@
 // src/components/easyreport/LandingShell.tsx
+// Prova di un layout shell per l'app EasyReport con sidebar ridimensionabile e collapsibile.
 "use client";
 
 import React from "react";
