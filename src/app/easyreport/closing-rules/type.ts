@@ -1,49 +1,30 @@
-// --- già esistente ---
-export type AdjustmentMode = "PERCENTAGE" | "ABSOLUTE" | "EXPRESSION";
+// src/app/easyreport/closing-rules/types.ts
 
-// 🔹 NUOVO: dimensioni gestite nel PoV
-export type PovDimensionKey =
-  | "LEGAL_ENTITY"
-  | "ACCOUNT"
-  | "COST_CENTER"
-  | "DIVISION";
+export type ClosingRuleType = "AUTOMATIC_ADJUSTMENTS" | "ALLOCATION_RULES";
 
-export type PovSelectionMode = "ALL" | "HIERARCHY" | "LIST";
+export const closingRuleTypeLabel: Record<ClosingRuleType, string> = {
+  AUTOMATIC_ADJUSTMENTS: "Automatic Adjustments",
+  ALLOCATION_RULES: "Allocation Rules",
+};
 
-export interface PovDimensionSelection {
-  mode: PovSelectionMode;
-
-  // per HIERARCHY
-  hierarchyId?: string;
-  nodeIds?: string[];        // 👈 multi-selezione nodi
-
-  // per LIST
-  elements?: string[];       // codici elemento
+export interface ClosingRuleModel {
+  id: string;
+  code: string;
+  description: string;
+  type: ClosingRuleType;
+  /**
+   * ISO string (es. "2025-11-20T10:30:00.000Z")
+   */
+  lastModified: string;
 }
 
+export interface ClosingRuleModelCreateInput {
+  code: string;
+  description: string;
+  type: ClosingRuleType;
+}
 
-export type PovSelection = Partial<
-  Record<PovDimensionKey, PovDimensionSelection>
->;
-
-// 🔹 Estendi AutomaticAdjustmentRule aggiungendo il PoV
-export interface AutomaticAdjustmentRule extends BaseRule {
-  mode: AdjustmentMode;
-
-  // vecchi campi (puoi tenerli per compatibilità, ma li useremo meno):
-  sourceAccount: string;
-  sourceEntity?: string;
-  sourceScenario?: string;
-  sourcePeriodOffset?: number;
-
-  value: number | null;
-  expression?: string;
-
-  targetAccount: string;
-  targetEntity?: string;
-
-  comment?: string;
-
-  // 🔥 nuovo: configurazione del point-of-view
-  pov?: PovSelection;
+export interface ClosingRuleModelUpdateInput {
+  description?: string;
+  type?: ClosingRuleType;
 }
