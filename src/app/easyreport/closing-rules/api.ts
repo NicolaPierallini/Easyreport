@@ -27,8 +27,64 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+// --- TIPI E API PER GERARCHIE DIMENSIONALI (PoV) --------------------
+
+export type DimensionTypeFilter =
+  | "ACCOUNT"
+  | "LEGAL_ENTITY"
+  | "COST_CENTER"
+  | "DIVISION";
+
+export interface DimensionHierarchyDto {
+  id: string;
+  name: string;
+  description?: string | null;
+  dimension_type: DimensionTypeFilter | string;
+  is_default: boolean;
+}
+
+export interface DimensionHierarchyNodeDto {
+  hierarchy_id: string;
+  node_id: string;
+  parent_node_id: string | null;
+  code: string;
+  name: string;
+  node_type: string;
+}
+
+export async function fetchDimensionHierarchies(
+  dimensionType: DimensionTypeFilter
+): Promise<DimensionHierarchyDto[]> {
+  const res = await fetch(
+    `/api/dimension-hierarchies?dimensionType=${encodeURIComponent(
+      dimensionType
+    )}`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+
+  return handleResponse<DimensionHierarchyDto[]>(res);
+}
+
+export async function fetchDimensionHierarchyNodes(
+  hierarchyId: string
+): Promise<DimensionHierarchyNodeDto[]> {
+  const res = await fetch(
+    `/api/dimension-hierarchies/${encodeURIComponent(hierarchyId)}/nodes`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+
+  return handleResponse<DimensionHierarchyNodeDto[]>(res);
+}
+
+
 /* ============================================================================
- * CRUD per l'anagrafica dei modelli di closing (tabella closing_models)
+ * API anagrafica modelli (closing_models)
  * ========================================================================== */
 
 export async function fetchClosingRuleModels(): Promise<ClosingRuleModel[]> {
@@ -54,7 +110,7 @@ export async function updateClosingRuleModel(
   id: string,
   input: ClosingRuleModelUpdateInput
 ): Promise<ClosingRuleModel> {
-  const res = await fetch(`/api/closing-models/${id}`, {
+  const res = await fetch(`/api/closing-models/${encodeURIComponent(id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -63,7 +119,7 @@ export async function updateClosingRuleModel(
 }
 
 export async function deleteClosingRuleModel(id: string): Promise<void> {
-  const res = await fetch(`/api/closing-models/${id}`, {
+  const res = await fetch(`/api/closing-models/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
 
@@ -79,62 +135,121 @@ export async function deleteClosingRuleModel(id: string): Promise<void> {
   }
 }
 
-/* ============================================================================
- * Salvataggio modello (usato da [modelId]/page.tsx)
- *
- * Per ora:
- *  - Nuovo modello -> insert su Supabase
- *  - Modello esistente -> update anagrafica su Supabase
- *  - Le regole (automatic / allocation) restano solo in memoria
- * ========================================================================== */
-
-type ClosingRuleModelBase = {
-  id: string;
-  code: string;
-  description: string;
-  type: ClosingRuleType;
-  automaticAdjustmentRules: AutomaticAdjustmentRule[];
-  allocationRules: AllocationRule[];
-};
-
+/**
+ * Helper legacy: salva un modello (solo header) decidendo se creare o aggiornare.
+ * Nota: non gestisce le regole di dettaglio, che salviamo con API dedicate.
+ */
 export async function saveClosingRuleModel(
-  base: ClosingRuleModelBase
-): Promise<void> {
-  // Heuristica: quando è "new", [modelId]/page.tsx genera id tipo "model_123..."
-  const isNew = base.id.startsWith("model_");
-
-  if (isNew) {
-    // 🔹 Creazione nuovo modello
-    await createClosingRuleModel({
+  base: Omit<ClosingRuleModel, "lastModified">
+): Promise<ClosingRuleModel> {
+  if (!base.id || base.id === "new") {
+    return createClosingRuleModel({
       code: base.code,
       description: base.description,
       type: base.type,
     });
-  } else {
-    // 🔹 Update modello esistente (solo anagrafica per ora)
-    await updateClosingRuleModel(base.id, {
-      description: base.description,
-      type: base.type,
-      // se vuoi aggiornare anche il code, aggiungi code qui e lato API server
-      // code: base.code,
-    });
   }
 
-  // NOTE:
-  // automaticAdjustmentRules e allocationRules li useremo
-  // quando collegheremo le tabelle di dettaglio su Supabase.
+  return updateClosingRuleModel(base.id, {
+    description: base.description,
+    type: base.type,
+  });
+}
+
+/* ============================================================================
+ * API regole Automatic Adjustment
+ * ========================================================================== */
+
+export async function fetchAutomaticAdjustmentRules(
+  modelId: string
+): Promise<AutomaticAdjustmentRule[]> {
+  const res = await fetch(
+    `/api/closing-models/${encodeURIComponent(modelId)}/automatic-rules`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+  return handleResponse<AutomaticAdjustmentRule[]>(res);
+}
+
+// --- TIPI PER LE GERARCHIE / NODI USATI NEL POV ----------------------
+
+export type DimensionTypeFilter =
+  | "ACCOUNT"
+  | "LEGAL_ENTITY"
+  | "COST_CENTER"
+  | "DIVISION";
+
+export interface DimensionHierarchyDto {
+  id: string;
+  name: string;
+  description?: string | null;
+  dimension_type: DimensionTypeFilter;
+  is_default: boolean;
+}
+
+export interface DimensionHierarchyNodeDto {
+  hierarchy_id: string;
+  node_id: string;
+  parent_node_id: string | null;
+  code: string;
+  name: string;
+  node_type: string;
+}
+
+// --- CHIAMATE ALLE API ESISTENTI -------------------------------------
+
+
+export async function saveAutomaticAdjustmentRules(
+  modelId: string,
+  rules: AutomaticAdjustmentRule[]
+): Promise<AutomaticAdjustmentRule[]> {
+  const res = await fetch(
+    `/api/closing-models/${encodeURIComponent(modelId)}/automatic-rules`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rules),
+    }
+  );
+  return handleResponse<AutomaticAdjustmentRule[]>(res);
 }
 
 /* ============================================================================
  * Helper per gli editor (Allocation & Automatic Adjustments)
- * Per ora lavorano solo in memoria, non toccano Supabase.
  * ========================================================================== */
 
-// 🔹 usato da AllocationRulesEditor.tsx
+export function createEmptyAutomaticRule(
+  order: number
+): AutomaticAdjustmentRule {
+  return {
+    id: crypto.randomUUID(),
+    name: "Nuova regola automatic adjustment",
+    description: "",
+    order,
+    active: true,
+    mode: "ABSOLUTE",
+    sourceAccount: "",
+    sourceEntity: "",
+    sourceScenario: "Actual",
+    sourcePeriodOffset: 0,
+    value: 0,
+    expression: "",
+    targetAccount: "",
+    targetEntity: "",
+    comment: "",
+    pov: {} as any,
+    treatmentType: "IMPOSE_BUDGET",
+    subsystemCode: null,
+  };
+}
+
 export function createEmptyAllocationRule(order: number): AllocationRule {
   return {
-    id: `alloc_${Date.now()}_${Math.random().toString(16).slice(2)}`,
-    name: "",
+    id: crypto.randomUUID(),
+    name: "Nuova allocation rule",
+    description: "",
     order,
     active: true,
     source: {
@@ -147,27 +262,5 @@ export function createEmptyAllocationRule(order: number): AllocationRule {
     },
     targets: [],
     previewNote: "",
-  } as AllocationRule;
-}
-
-// 🔹 usato da AutomaticAdjustmentsEditor.tsx
-export function createEmptyAutomaticRule(
-  order: number
-): AutomaticAdjustmentRule {
-  return {
-    id: `auto_${Date.now()}_${Math.random().toString(16).slice(2)}`,
-    name: "",
-    order,
-    mode: "ABSOLUTE",
-    sourceAccount: "",
-    sourceEntity: "",
-    sourceScenario: "",
-    sourcePeriodOffset: 0,
-    value: 0,
-    expression: "",
-    targetAccount: "",
-    targetEntity: "",
-    comment: "",
-    pov: {} as any,
-  } as AutomaticAdjustmentRule;
+  };
 }

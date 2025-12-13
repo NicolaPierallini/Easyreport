@@ -18,6 +18,8 @@ type ColumnDef = {
   field?: string;
   /** Colonna ordinabile? */
   sortable?: boolean;
+  /** Colonna filtrabile? (default true) */
+  filterable?: boolean;
   /** Tipo per l’ordinamento / render di default */
   type?: "string" | "number" | "status" | "date";
   /** Visibile di default? (default true) */
@@ -46,6 +48,9 @@ const GenericTable: React.FC<Props> = ({
 
   const [sortField, setSortField] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [columnFilters, setColumnFilters] = useState<Record<string, string>>(
+    {}
+  );
 
   const [visibleColumns, setVisibleColumns] = useState<string[]>(() =>
     columns
@@ -66,6 +71,11 @@ const GenericTable: React.FC<Props> = ({
   useEffect(() => {
     setPage(1);
   }, [filterKey]);
+
+  // reset pagina quando cambiano i filtri di colonna
+  useEffect(() => {
+    setPage(1);
+  }, [columnFilters]);
 
   // se cambiano le colonne dall'esterno, aggiorna visibleColumns se serve
   useEffect(() => {
@@ -149,14 +159,39 @@ const GenericTable: React.FC<Props> = ({
     setPage(1);
   };
 
+  const handleFilterChange = (key: string, value: string) => {
+    setColumnFilters((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  };
+
+  const filteredRows = useMemo(() => {
+    const active = Object.entries(columnFilters).filter(
+      ([, v]) => v && v.trim()
+    );
+    if (!active.length) return rows;
+
+    return rows.filter((row) =>
+      active.every(([key, needle]) => {
+        const col = columns.find((c) => c.key === key);
+        if (!col) return true;
+        const field = col.field ?? col.key;
+        const raw = (row as any)[field];
+        if (raw === null || raw === undefined) return false;
+        return String(raw).toLowerCase().includes(needle.toLowerCase());
+      })
+    );
+  }, [rows, columnFilters, columns]);
+
   const sortedRows = useMemo(() => {
-    if (!sortField) return rows;
+    if (!sortField) return filteredRows;
 
     const colForSort = columns.find(
       (c) => (c.field ?? c.key) === sortField
     );
 
-    return [...rows].sort((a, b) => {
+    return [...filteredRows].sort((a, b) => {
       const va = (a as any)[sortField];
       const vb = (b as any)[sortField];
 
@@ -192,7 +227,7 @@ const GenericTable: React.FC<Props> = ({
 
       return sortDirection === "asc" ? cmp : -cmp;
     });
-  }, [rows, sortField, sortDirection, columns]);
+  }, [filteredRows, sortField, sortDirection, columns]);
 
   const totalRows = sortedRows.length;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
@@ -265,6 +300,7 @@ const GenericTable: React.FC<Props> = ({
               {visibleColumnDefs.map((col) => {
                 const fieldForCol = col.field ?? col.key;
                 const isSortable = col.sortable;
+                const filterValue = columnFilters[col.key] ?? "";
 
                 return (
                   <th
@@ -287,6 +323,19 @@ const GenericTable: React.FC<Props> = ({
                       <span className="text-xs font-medium text-slate-300">
                         {col.label}
                       </span>
+                    )}
+
+                    {col.filterable !== false && (
+                      <div className="mt-1">
+                        <input
+                          value={filterValue}
+                          onChange={(e) =>
+                            handleFilterChange(col.key, e.target.value)
+                          }
+                          placeholder="Filtra..."
+                          className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-500"
+                        />
+                      </div>
                     )}
 
                     <span

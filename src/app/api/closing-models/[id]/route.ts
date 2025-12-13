@@ -1,7 +1,6 @@
 // src/app/api/closing-models/[id]/route.ts
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-// import type { Database } from "@/lib/database.types";
 
 type ClosingRuleType = "AUTOMATIC_ADJUSTMENTS" | "ALLOCATION_RULES";
 
@@ -22,18 +21,17 @@ function getSupabaseServerClient() {
 
   if (!url || !serviceKey) {
     throw new Error(
-      "Supabase URL o KEY non configurati. Verifica le env: NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY / NEXT_PUBLIC_SUPABASE_ANON_KEY."
+      "Supabase URL o KEY non configurati. Verifica NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY / NEXT_PUBLIC_SUPABASE_ANON_KEY."
     );
   }
 
   return createClient(url, serviceKey, {
-    auth: {
-      persistSession: false,
-    },
+    auth: { persistSession: false },
   });
 }
 
-function mapRowToModel(row: ClosingModelRow) {
+// Mappa la riga DB nel formato usato dalla UI (ClosingRuleModel)
+function mapRowToClosingModel(row: ClosingModelRow) {
   return {
     id: row.id,
     code: row.code,
@@ -43,17 +41,77 @@ function mapRowToModel(row: ClosingModelRow) {
   };
 }
 
+/* ============================================================================
+ * GET /api/closing-models/[id]
+ * ========================================================================== */
+
+export async function GET(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id } = await context.params;
+  const modelId = id;
+
+  if (!modelId) {
+    return NextResponse.json(
+      { error: "Model id mancante nella route" },
+      { status: 400 }
+    );
+  }
+
+  const supabase = getSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from("closing_models")
+    .select(
+      `
+      id,
+      code,
+      description,
+      model_type,
+      last_modified
+      `
+    )
+    .eq("id", modelId)
+    .single();
+
+  if (error) {
+    console.error("[closing_models] GET error:", error);
+    return NextResponse.json(
+      { error: "Errore lettura modello di closing", details: error.message },
+      { status: 500 }
+    );
+  }
+
+  const mapped = mapRowToClosingModel(data as ClosingModelRow);
+  return NextResponse.json(mapped);
+}
+
+/* ============================================================================
+ * PUT /api/closing-models/[id]
+ * (update descrizione / tipo + last_modified)
+ * ========================================================================== */
+
 export async function PUT(
   req: Request,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await context.params;
+  const modelId = id;
+
+  if (!modelId) {
+    return NextResponse.json(
+      { error: "Model id mancante nella route" },
+      { status: 400 }
+    );
+  }
+
   const supabase = getSupabaseServerClient();
-  const { id } = params;
 
   const body = await req.json().catch(() => null);
-  if (!body) {
+  if (!body || typeof body !== "object") {
     return NextResponse.json(
-      { error: "Body JSON non valido" },
+      { error: "Body non valido per l'update del modello" },
       { status: 400 }
     );
   }
@@ -63,58 +121,80 @@ export async function PUT(
     type?: ClosingRuleType;
   };
 
-  if (!description && !type) {
-    return NextResponse.json(
-      { error: "Nessun campo da aggiornare" },
-      { status: 400 }
-    );
-  }
-
-  const updatePayload: Record<string, unknown> = {
-    last_modified: new Date().toISOString(), // 🔥 aggiorniamo sempre Last Modified
+  const patch: Partial<ClosingModelRow> = {
+    last_modified: new Date().toISOString(),
   };
 
-  if (description !== undefined) {
-    updatePayload.description = description;
+  if (typeof description === "string") {
+    patch.description = description;
   }
-  if (type !== undefined) {
-    updatePayload.model_type = type;
+
+  if (type) {
+    patch.model_type = type;
   }
 
   const { data, error } = await supabase
     .from("closing_models")
-    .update(updatePayload)
-    .eq("id", id)
-    .select("id, code, description, model_type, last_modified")
+    .update(patch)
+    .eq("id", modelId)
+    .select(
+      `
+      id,
+      code,
+      description,
+      model_type,
+      last_modified
+      `
+    )
     .single();
 
   if (error) {
     console.error("[closing_models] PUT error:", error);
     return NextResponse.json(
-      { error: "Errore aggiornamento modello di closing", details: error.message },
+      {
+        error: "Errore aggiornamento modello di closing",
+        details: error.message,
+      },
       { status: 500 }
     );
   }
 
-  return NextResponse.json(mapRowToModel(data as ClosingModelRow));
+  const mapped = mapRowToClosingModel(data as ClosingModelRow);
+  return NextResponse.json(mapped);
 }
+
+/* ============================================================================
+ * DELETE /api/closing-models/[id]
+ * ========================================================================== */
 
 export async function DELETE(
   _req: Request,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await context.params;
+  const modelId = id;
+
+  if (!modelId) {
+    return NextResponse.json(
+      { error: "Model id mancante nella route" },
+      { status: 400 }
+    );
+  }
+
   const supabase = getSupabaseServerClient();
-  const { id } = params;
 
   const { error } = await supabase
     .from("closing_models")
     .delete()
-    .eq("id", id);
+    .eq("id", modelId);
 
   if (error) {
     console.error("[closing_models] DELETE error:", error);
     return NextResponse.json(
-      { error: "Errore cancellazione modello di closing", details: error.message },
+      {
+        error: "Errore cancellazione modello di closing",
+        details: error.message,
+      },
       { status: 500 }
     );
   }

@@ -9,47 +9,104 @@ import {
   ClosingRuleType,
   AutomaticAdjustmentRule,
   AllocationRule,
+  closingRuleTypeLabel,
 } from "../types";
 
-import { mockClosingRuleModels } from "../mockData";
-import { saveClosingRuleModel } from "../api";
+import {
+  fetchClosingRuleModels,
+  updateClosingRuleModel,
+  fetchAutomaticAdjustmentRules,
+  saveAutomaticAdjustmentRules,
+} from "../api";
 
 import AutomaticAdjustmentsEditor from "../AutomaticAdjustmentsEditor";
 import AllocationRulesEditor from "../AllocationRulesEditor";
 
 export default function ClosingRuleModelPage() {
   const router = useRouter();
-
-  // ⭐ Next.js 16 — params must be obtained via useParams() in client components
   const params = useParams<{ modelId: string }>();
   const modelId = params.modelId;
 
-  const isNew = modelId === "new";
+  const [model, setModel] = React.useState<ClosingRuleModel | null>(null);
 
-  /* ---------------------------------------------
-   * Load existing model (from mock for now)
-   * ------------------------------------------- */
-  const existingModel: ClosingRuleModel | undefined =
-    mockClosingRuleModels.find((m) => m.id === modelId);
-
-  /* ---------------------------------------------
-   * Local states
-   * ------------------------------------------- */
-  const [code, setCode] = React.useState(existingModel?.code ?? "");
-  const [description, setDescription] = React.useState(
-    existingModel?.description ?? ""
-  );
+  const [code, setCode] = React.useState("");
+  const [description, setDescription] = React.useState("");
   const [type, setType] = React.useState<ClosingRuleType>(
-    existingModel?.type ?? "AUTOMATIC_ADJUSTMENTS"
+    "AUTOMATIC_ADJUSTMENTS"
   );
 
   const [automaticRules, setAutomaticRules] = React.useState<
     AutomaticAdjustmentRule[]
-  >(existingModel?.automaticAdjustmentRules ?? []);
+  >([]);
 
   const [allocationRules, setAllocationRules] = React.useState<AllocationRule[]>(
-    existingModel?.allocationRules ?? []
+    []
   );
+
+  const [loading, setLoading] = React.useState(true);
+  const [loadingRules, setLoadingRules] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  /* ---------------------------------------------
+   * Load modello + regole dal backend
+   * ------------------------------------------- */
+  React.useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const allModels = await fetchClosingRuleModels();
+        const current = allModels.find((m) => m.id === modelId);
+
+        if (!current) {
+          if (!cancelled) {
+            setError("Modello di closing non trovato");
+          }
+          return;
+        }
+
+        if (cancelled) return;
+
+        setModel(current);
+        setCode(current.code);
+        setDescription(current.description);
+        setType(current.type);
+
+        if (current.type === "AUTOMATIC_ADJUSTMENTS") {
+          setLoadingRules(true);
+          const rules = await fetchAutomaticAdjustmentRules(modelId);
+          if (!cancelled) {
+            setAutomaticRules(rules);
+          }
+        } else {
+          setAutomaticRules([]);
+          // AllocationRules: ci penseremo quando agganciamo anche quelle a Supabase
+        }
+      } catch (e) {
+        console.error(e);
+        if (!cancelled) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Errore durante il caricamento del modello di closing"
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          setLoadingRules(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [modelId]);
 
   /* ---------------------------------------------
    * Navigation handlers
@@ -59,39 +116,89 @@ export default function ClosingRuleModelPage() {
   };
 
   const handleSave = async () => {
-    const base: Omit<ClosingRuleModel, "lastModified"> = {
-      id: isNew ? `model_${Date.now()}` : existingModel?.id ?? modelId,
-      code,
-      description,
-      type,
-      automaticAdjustmentRules:
-        type === "AUTOMATIC_ADJUSTMENTS" ? automaticRules : [],
-      allocationRules: type === "ALLOCATION_RULES" ? allocationRules : [],
-    };
+    if (!model) return;
 
-    await saveClosingRuleModel(base);
-    router.push("/easyreport/closing-rules");
+    setSaving(true);
+    setError(null);
+
+    try {
+      // 1) aggiorno intestazione modello
+      const updatedModel = await updateClosingRuleModel(model.id, {
+        description,
+        type,
+        // se vuoi aggiornare anche il codice:
+        // code,
+      });
+
+      setModel(updatedModel);
+
+      // 2) salvo regole automatiche se il modello è di quel tipo
+      if (type === "AUTOMATIC_ADJUSTMENTS") {
+        const savedRules = await saveAutomaticAdjustmentRules(
+          model.id,
+          automaticRules
+        );
+        setAutomaticRules(savedRules);
+      }
+
+      // TODO: quando collegheremo le allocation rules, salveremo anche quelle
+
+      router.push("/easyreport/closing-rules");
+    } catch (e) {
+      console.error(e);
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Errore durante il salvataggio del modello di closing"
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const title = isNew
-    ? "Nuovo modello di regole di closing"
-    : existingModel?.description ?? "Modello di regole di closing";
+  const title = model
+    ? model.description || model.code
+    : "Modello di regole di closing";
 
   /* ---------------------------------------------
    * Render
    * ------------------------------------------- */
+
+  if (loading && !model) {
+    return (
+      <div className="p-6 text-sm text-slate-300">
+        Caricamento modello di closing...
+      </div>
+    );
+  }
+
+  if (!model && error) {
+    return (
+      <div className="p-6 text-sm text-red-300">
+        Errore: {error}
+      </div>
+    );
+  }
+
+  if (!model) {
+    return (
+      <div className="p-6 text-sm text-slate-300">
+        Modello non trovato.
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6 p-6">
-      {/* ---------------------------------------------
-       * Header
-       * ------------------------------------------- */}
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold text-slate-100">{title}</h1>
           <p className="mt-1 text-sm text-slate-400">
-            {isNew
-              ? "Definisci un nuovo modello di regole per il processo di closing."
-              : "Modifica il modello e le relative regole."}
+            Modifica il modello e le relative regole di closing.
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Tipo modello: {closingRuleTypeLabel[model.type]}
           </p>
         </div>
 
@@ -105,16 +212,21 @@ export default function ClosingRuleModelPage() {
 
           <button
             onClick={handleSave}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+            disabled={saving}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
           >
-            Salva modello
+            {saving ? "Salvataggio..." : "Salva modello"}
           </button>
         </div>
       </div>
 
-      {/* ---------------------------------------------
-       * Model info
-       * ------------------------------------------- */}
+      {error && (
+        <div className="rounded-md border border-red-500/60 bg-red-950/40 px-3 py-2 text-xs text-red-100">
+          {error}
+        </div>
+      )}
+
+      {/* Informazioni modello */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
         <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-slate-400">
           Informazioni modello
@@ -132,6 +244,7 @@ export default function ClosingRuleModelPage() {
               onChange={(e) => setCode(e.target.value)}
               placeholder="CL_ADJ_001"
               className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+              disabled
             />
           </div>
 
@@ -156,10 +269,14 @@ export default function ClosingRuleModelPage() {
             </label>
             <select
               value={type}
-              onChange={(e) => setType(e.target.value as ClosingRuleType)}
+              onChange={(e) =>
+                setType(e.target.value as ClosingRuleType)
+              }
               className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
             >
-              <option value="AUTOMATIC_ADJUSTMENTS">Automatic Adjustments</option>
+              <option value="AUTOMATIC_ADJUSTMENTS">
+                Automatic Adjustments
+              </option>
               <option value="ALLOCATION_RULES">Allocation Rules</option>
             </select>
 
@@ -170,9 +287,7 @@ export default function ClosingRuleModelPage() {
         </div>
       </div>
 
-      {/* ---------------------------------------------
-       * Rules Editor (Automatic / Allocation)
-       * ------------------------------------------- */}
+      {/* Editor regole */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
@@ -182,17 +297,26 @@ export default function ClosingRuleModelPage() {
           </h2>
 
           <span className="text-[11px] text-slate-500">
-            Tipo: {type === "AUTOMATIC_ADJUSTMENTS"
+            Tipo:{" "}
+            {type === "AUTOMATIC_ADJUSTMENTS"
               ? "Automatic Adjustments"
               : "Allocation Rules"}
           </span>
         </div>
 
         {type === "AUTOMATIC_ADJUSTMENTS" && (
-          <AutomaticAdjustmentsEditor
-            rules={automaticRules}
-            onChange={setAutomaticRules}
-          />
+          <>
+            {loadingRules ? (
+              <div className="text-xs text-slate-400">
+                Caricamento regole automatiche...
+              </div>
+            ) : (
+              <AutomaticAdjustmentsEditor
+                rules={automaticRules}
+                onChange={setAutomaticRules}
+              />
+            )}
+          </>
         )}
 
         {type === "ALLOCATION_RULES" && (

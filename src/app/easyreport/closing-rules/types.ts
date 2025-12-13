@@ -1,6 +1,6 @@
 // src/app/easyreport/closing-rules/types.ts
 
-// 🔄 Re-export di tutti i tipi già esistenti nel vecchio file type.ts
+// 🔄 Re-export di tutti i tipi "di regola" definiti in type.ts
 // (AutomaticAdjustmentRule, AllocationRule, Pov*, ecc.)
 export * from "./type";
 

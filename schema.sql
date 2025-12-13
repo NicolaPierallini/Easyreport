@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict TT0chDr2LCVgKrHlCmGNlSMieu3rd4LHnf2e4KwBfwruwdGSvGxuI9Is3zS7Gn8
+\restrict Dbt2RYFUMDoYDRRo6WrckQK106YJDfxapKCUgdTK63129p9Mo3mhyhzXBKyJgtx
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 18.1
@@ -34,6 +34,18 @@ ALTER SCHEMA public OWNER TO pg_database_owner;
 
 COMMENT ON SCHEMA public IS 'standard public schema';
 
+
+--
+-- Name: closing_model_type; Type: TYPE; Schema: public; Owner: supabase_admin
+--
+
+CREATE TYPE public.closing_model_type AS ENUM (
+    'AUTOMATIC_ADJUSTMENTS',
+    'ALLOCATION_RULES'
+);
+
+
+ALTER TYPE public.closing_model_type OWNER TO supabase_admin;
 
 --
 -- Name: check_parent_is_not_posting(); Type: FUNCTION; Schema: public; Owner: supabase_admin
@@ -135,12 +147,59 @@ CREATE TABLE public.chart_of_accounts (
     valid_to date,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text,
+    updated_by text,
     CONSTRAINT chart_of_accounts_account_type_check CHECK ((account_type = ANY (ARRAY['BS'::text, 'PL'::text, 'STATISTICAL'::text, 'OFF_BALANCE'::text]))),
     CONSTRAINT chart_of_accounts_normal_sign_check CHECK ((normal_sign = ANY (ARRAY['DEBIT'::text, 'CREDIT'::text])))
 );
 
 
 ALTER TABLE public.chart_of_accounts OWNER TO supabase_admin;
+
+--
+-- Name: closing_automatic_adjustment_rules; Type: TABLE; Schema: public; Owner: supabase_admin
+--
+
+CREATE TABLE public.closing_automatic_adjustment_rules (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    closing_model_id uuid NOT NULL,
+    rule_number integer NOT NULL,
+    name text NOT NULL,
+    description text,
+    active boolean DEFAULT true NOT NULL,
+    pov jsonb DEFAULT '{}'::jsonb NOT NULL,
+    treatment_type text NOT NULL,
+    subsystem_code text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    target_account_code text,
+    target_account_id uuid,
+    created_by text,
+    updated_by text,
+    CONSTRAINT closing_automatic_adjustment_rules_treatment_type_check CHECK ((treatment_type = ANY (ARRAY['IMPOSE_FROM_SUBSYSTEM'::text, 'IMPOSE_BUDGET'::text])))
+);
+
+
+ALTER TABLE public.closing_automatic_adjustment_rules OWNER TO supabase_admin;
+
+--
+-- Name: closing_models; Type: TABLE; Schema: public; Owner: supabase_admin
+--
+
+CREATE TABLE public.closing_models (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    code text NOT NULL,
+    description text NOT NULL,
+    model_type public.closing_model_type NOT NULL,
+    last_modified timestamp with time zone DEFAULT now() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text,
+    updated_by text
+);
+
+
+ALTER TABLE public.closing_models OWNER TO supabase_admin;
 
 --
 -- Name: cost_centers; Type: TABLE; Schema: public; Owner: supabase_admin
@@ -153,7 +212,9 @@ CREATE TABLE public.cost_centers (
     description text,
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text,
+    updated_by text
 );
 
 
@@ -208,7 +269,9 @@ CREATE TABLE public.dim_period (
     generated_by text,
     generation_params_json jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text,
+    updated_by text
 );
 
 
@@ -226,6 +289,8 @@ CREATE TABLE public.dimension_hierarchies (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     dimension_type text DEFAULT 'ACCOUNT'::text NOT NULL,
+    created_by text,
+    updated_by text,
     CONSTRAINT account_hierarchies_dimension_type_check CHECK ((dimension_type = ANY (ARRAY['ACCOUNT'::text, 'COST_CENTER'::text, 'DIVISION'::text, 'LEGAL_ENTITY'::text])))
 );
 
@@ -247,6 +312,8 @@ CREATE TABLE public.dimension_hierarchy_nodes (
     account_code text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text,
+    updated_by text,
     CONSTRAINT account_hierarchy_nodes_node_type_check CHECK ((node_type = ANY (ARRAY['NODE'::text, 'ACCOUNT'::text])))
 );
 
@@ -264,7 +331,9 @@ CREATE TABLE public.divisions (
     description text,
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text,
+    updated_by text
 );
 
 
@@ -328,6 +397,8 @@ CREATE TABLE public.legal_entities (
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by text,
+    updated_by text,
     CONSTRAINT legal_entities_consolidation_method_chk CHECK ((consolidation_method = ANY (ARRAY['FULL'::text, 'PROPORTIONATE'::text, 'EQUITY'::text, 'NONE'::text]))),
     CONSTRAINT legal_entities_country_code_chk CHECK ((char_length(country_code) = 2)),
     CONSTRAINT legal_entities_currency_code_chk CHECK ((char_length(currency_code) = 3)),
@@ -350,7 +421,9 @@ CREATE TABLE public.scenario_dimension (
     description text,
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
+    updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
+    created_by text,
+    updated_by text
 );
 
 
@@ -367,7 +440,9 @@ CREATE TABLE public.version_dimension (
     description text,
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
+    updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL,
+    created_by text,
+    updated_by text
 );
 
 
@@ -443,6 +518,8 @@ CREATE TABLE public.report_rows (
     account_code_filter text[],
     row_type text DEFAULT 'SIMPLE'::text NOT NULL,
     formula_expression text,
+    created_by text,
+    updated_by text,
     CONSTRAINT report_rows_row_type_check CHECK ((row_type = ANY (ARRAY['SIMPLE'::text, 'SUBTOTAL'::text, 'FORMULA'::text])))
 );
 
@@ -565,6 +642,38 @@ ALTER TABLE ONLY public.chart_of_accounts
 
 ALTER TABLE ONLY public.chart_of_accounts
     ADD CONSTRAINT chart_of_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: closing_automatic_adjustment_rules closing_automatic_adjustment_rules_pkey; Type: CONSTRAINT; Schema: public; Owner: supabase_admin
+--
+
+ALTER TABLE ONLY public.closing_automatic_adjustment_rules
+    ADD CONSTRAINT closing_automatic_adjustment_rules_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: closing_automatic_adjustment_rules closing_automatic_adjustment_rules_unique_number; Type: CONSTRAINT; Schema: public; Owner: supabase_admin
+--
+
+ALTER TABLE ONLY public.closing_automatic_adjustment_rules
+    ADD CONSTRAINT closing_automatic_adjustment_rules_unique_number UNIQUE (closing_model_id, rule_number);
+
+
+--
+-- Name: closing_models closing_models_code_key; Type: CONSTRAINT; Schema: public; Owner: supabase_admin
+--
+
+ALTER TABLE ONLY public.closing_models
+    ADD CONSTRAINT closing_models_code_key UNIQUE (code);
+
+
+--
+-- Name: closing_models closing_models_pkey; Type: CONSTRAINT; Schema: public; Owner: supabase_admin
+--
+
+ALTER TABLE ONLY public.closing_models
+    ADD CONSTRAINT closing_models_pkey PRIMARY KEY (id);
 
 
 --
@@ -746,6 +855,13 @@ CREATE INDEX fact_fin_data_scenario_version_period_idx ON public.fact_financial_
 
 
 --
+-- Name: idx_closing_auto_adj_rules_model_order; Type: INDEX; Schema: public; Owner: supabase_admin
+--
+
+CREATE INDEX idx_closing_auto_adj_rules_model_order ON public.closing_automatic_adjustment_rules USING btree (closing_model_id, rule_number);
+
+
+--
 -- Name: idx_cost_centers_code; Type: INDEX; Schema: public; Owner: supabase_admin
 --
 
@@ -872,6 +988,22 @@ ALTER TABLE ONLY public.dimension_hierarchy_nodes
 
 ALTER TABLE ONLY public.chart_of_accounts
     ADD CONSTRAINT chart_of_accounts_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.chart_of_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: closing_automatic_adjustment_rules closing_auto_adj_target_account_fkey; Type: FK CONSTRAINT; Schema: public; Owner: supabase_admin
+--
+
+ALTER TABLE ONLY public.closing_automatic_adjustment_rules
+    ADD CONSTRAINT closing_auto_adj_target_account_fkey FOREIGN KEY (target_account_id) REFERENCES public.chart_of_accounts(id);
+
+
+--
+-- Name: closing_automatic_adjustment_rules closing_automatic_adjustment_rules_model_fkey; Type: FK CONSTRAINT; Schema: public; Owner: supabase_admin
+--
+
+ALTER TABLE ONLY public.closing_automatic_adjustment_rules
+    ADD CONSTRAINT closing_automatic_adjustment_rules_model_fkey FOREIGN KEY (closing_model_id) REFERENCES public.closing_models(id) ON DELETE CASCADE;
 
 
 --
@@ -1012,6 +1144,26 @@ GRANT ALL ON TABLE public.chart_of_accounts TO postgres;
 GRANT ALL ON TABLE public.chart_of_accounts TO anon;
 GRANT ALL ON TABLE public.chart_of_accounts TO authenticated;
 GRANT ALL ON TABLE public.chart_of_accounts TO service_role;
+
+
+--
+-- Name: TABLE closing_automatic_adjustment_rules; Type: ACL; Schema: public; Owner: supabase_admin
+--
+
+GRANT ALL ON TABLE public.closing_automatic_adjustment_rules TO postgres;
+GRANT ALL ON TABLE public.closing_automatic_adjustment_rules TO anon;
+GRANT ALL ON TABLE public.closing_automatic_adjustment_rules TO authenticated;
+GRANT ALL ON TABLE public.closing_automatic_adjustment_rules TO service_role;
+
+
+--
+-- Name: TABLE closing_models; Type: ACL; Schema: public; Owner: supabase_admin
+--
+
+GRANT ALL ON TABLE public.closing_models TO postgres;
+GRANT ALL ON TABLE public.closing_models TO anon;
+GRANT ALL ON TABLE public.closing_models TO authenticated;
+GRANT ALL ON TABLE public.closing_models TO service_role;
 
 
 --
@@ -1228,5 +1380,5 @@ ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON T
 -- PostgreSQL database dump complete
 --
 
-\unrestrict TT0chDr2LCVgKrHlCmGNlSMieu3rd4LHnf2e4KwBfwruwdGSvGxuI9Is3zS7Gn8
+\unrestrict Dbt2RYFUMDoYDRRo6WrckQK106YJDfxapKCUgdTK63129p9Mo3mhyhzXBKyJgtx
 
